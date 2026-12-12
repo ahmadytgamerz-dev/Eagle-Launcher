@@ -19,7 +19,7 @@ jobs:
           node-version: 20
 
       - name: Install Dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Build Windows Installer (.exe)
         run: npm run build:win
