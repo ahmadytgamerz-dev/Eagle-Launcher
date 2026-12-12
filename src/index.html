@@ -1,346 +1,74 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Eagle Launcher</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <style>
-    body {
-      font-family: 'Inter', sans-serif;
-      background-color: #070b14;
-      color: #f8fafc;
-      user-select: none;
-      overflow: hidden;
+<script>
+  const { ipcRenderer } = require('electron');
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const playBtn =
+      document.getElementById('play-btn') ||
+      document.getElementById('playNowBtn') ||
+      Array.from(document.querySelectorAll('button')).find((b) =>
+        /play|launch/i.test(b.textContent || '')
+      );
+
+    const statusEl =
+      document.getElementById('status-text') ||
+      document.getElementById('launch-status') ||
+      Array.from(document.querySelectorAll('div, p, span')).find((el) =>
+        /ready to launch|launching/i.test((el.textContent || '').trim())
+      );
+
+    const percentEl = Array.from(document.querySelectorAll('div, span')).find(
+      (el) => /^\d+%$/.test((el.textContent || '').trim())
+    );
+
+    const usernameInput = document.querySelector('input[type="text"]');
+    const versionSelect = document.querySelector('select');
+    const directJoinCheckbox = document.querySelector('input[type="checkbox"]');
+
+    function setStatus(msg, pct) {
+      if (statusEl && msg) statusEl.textContent = msg;
+      if (percentEl && typeof pct === 'number') percentEl.textContent = `${pct}%`;
     }
-    .drag-region { -webkit-app-region: drag; }
-    .no-drag { -webkit-app-region: no-drag; }
-    .glass {
-      background: rgba(15, 23, 42, 0.65);
-      backdrop-filter: blur(16px);
-      border: 1px solid rgba(6, 182, 212, 0.15);
-    }
-    .cyan-glow {
-      box-shadow: 0 0 25px rgba(6, 182, 212, 0.35);
-    }
-    input[type="range"] {
-      accent-color: #06b6d4;
-    }
-  </style>
-</head>
-<body class="h-screen flex flex-col bg-gradient-to-br from-[#070b14] via-[#0b1324] to-[#051824]">
 
-  <!-- Custom Titlebar -->
-  <header class="h-10 flex items-center justify-between px-4 bg-[#05080f]/90 border-b border-cyan-500/15 drag-region">
-    <div class="flex items-center gap-2">
-      <div class="w-3 h-3 rounded-full bg-cyan-400 animate-pulse"></div>
-      <span class="text-xs font-bold tracking-wider uppercase text-cyan-400">Eagle Launcher</span>
-      <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">v1.0</span>
-    </div>
-    <div class="flex items-center gap-1 no-drag">
-      <button onclick="window.eagleAPI.minimize()" class="w-8 h-7 flex items-center justify-center rounded hover:bg-slate-800 text-slate-400 hover:text-white transition">─</button>
-      <button onclick="window.eagleAPI.maximize()" class="w-8 h-7 flex items-center justify-center rounded hover:bg-slate-800 text-slate-400 hover:text-white transition">□</button>
-      <button onclick="window.eagleAPI.close()" class="w-8 h-7 flex items-center justify-center rounded hover:bg-red-500/80 text-slate-400 hover:text-white transition">✕</button>
-    </div>
-  </header>
-
-  <!-- Main Workspace -->
-  <div class="flex-1 flex overflow-hidden">
-
-    <!-- Left Sidebar -->
-    <aside class="w-64 glass border-r border-cyan-500/15 flex flex-col justify-between p-4">
-      <div>
-        <!-- User Profile Card -->
-        <div class="p-3 rounded-xl bg-slate-900/80 border border-cyan-500/20 flex items-center gap-3 mb-6">
-          <img id="playerAvatar" src="https://mc-heads.net/avatar/Steve/64" alt="Skin" class="w-11 h-11 rounded-lg border border-cyan-400/40">
-          <div class="overflow-hidden">
-            <p id="displayUsername" class="font-bold text-sm truncate text-white">JevSim</p>
-            <p id="accountBadge" class="text-[11px] text-cyan-400 font-medium">Offline Account</p>
-          </div>
-        </div>
-
-        <!-- Navigation Tabs -->
-        <nav class="space-y-1.5">
-          <button onclick="switchTab('home')" id="nav-home" class="tab-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 transition">
-            <span>🎮</span> Play & Home
-          </button>
-          <button onclick="switchTab('mods')" id="nav-mods" class="tab-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-800/60 hover:text-white transition">
-            <span>📦</span> Modpacks & Addons
-          </button>
-          <button onclick="switchTab('settings')" id="nav-settings" class="tab-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-800/60 hover:text-white transition">
-            <span>⚙️</span> Launcher Settings
-          </button>
-        </nav>
-      </div>
-
-      <!-- Bottom Quick Actions -->
-      <div class="space-y-2">
-        <button onclick="window.eagleAPI.openGameFolder()" class="w-full py-2 px-3 rounded-lg bg-slate-800/80 hover:bg-slate-800 text-xs font-medium text-slate-300 border border-slate-700 transition">
-          📁 Open .eaglelauncher Folder
-        </button>
-        <div class="p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/20 flex items-center justify-between">
-          <div>
-            <p class="text-[11px] text-slate-400">Eagle Network</p>
-            <p id="serverStatusText" class="text-xs font-bold text-emerald-400">Checking...</p>
-          </div>
-          <span id="serverDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-        </div>
-      </div>
-    </aside>
-
-    <!-- Content Area -->
-    <main class="flex-1 p-6 overflow-y-auto flex flex-col justify-between relative">
-
-      <!-- TAB 1: HOME -->
-      <section id="tab-home" class="space-y-6">
-        <!-- Hero Banner -->
-        <div class="relative rounded-2xl overflow-hidden border border-cyan-500/25 p-7 bg-gradient-to-r from-cyan-950/80 via-slate-900/90 to-slate-950">
-          <div class="max-w-lg space-y-3">
-            <span class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
-              Official Client • Auto Mod Sync
-            </span>
-            <h1 class="text-3xl font-extrabold tracking-tight text-white">
-              Welcome to <span class="text-cyan-400">Eagle Network</span>
-            </h1>
-            <p class="text-sm text-slate-300 leading-relaxed">
-              Experience lag-free Skyblock, Lifesteal SMP, and BedWars with pre-configured performance mods and instant server connection.
-            </p>
-          </div>
-        </div>
-
-        <!-- Account & Version Quick Bar -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <!-- Account Box -->
-          <div class="glass p-4 rounded-xl space-y-3">
-            <label class="text-xs font-semibold uppercase tracking-wider text-slate-400">Account Mode</label>
-            <div class="flex gap-2">
-              <input id="usernameInput" type="text" value="JevSim" placeholder="Enter Username"
-                class="w-full px-3 py-2 rounded-lg bg-slate-950/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400">
-            </div>
-            <button onclick="loginWithMicrosoft()" class="w-full py-2 px-3 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition">
-              🪟 Login with Microsoft
-            </button>
-          </div>
-
-          <!-- Version Selector -->
-          <div class="glass p-4 rounded-xl space-y-3">
-            <label class="text-xs font-semibold uppercase tracking-wider text-slate-400">Minecraft Version</label>
-            <select id="versionSelect" class="w-full px-3 py-2 rounded-lg bg-slate-950/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400">
-              <option value="1.21.4">Release 1.21.4 (Latest)</option>
-              <option value="1.21.1">Release 1.21.1 (SMP Recommended)</option>
-              <option value="1.20.4">Release 1.20.4</option>
-              <option value="1.8.9">Release 1.8.9 (PvP Classic)</option>
-            </select>
-            <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
-              <input id="autoJoinCheck" type="checkbox" checked class="rounded accent-cyan-400">
-              Direct Join Server on Launch
-            </label>
-          </div>
-
-          <!-- News / Updates -->
-          <div class="glass p-4 rounded-xl space-y-2">
-            <span class="text-xs font-semibold uppercase tracking-wider text-cyan-400">Latest Patch Notes</span>
-            <ul class="text-xs text-slate-300 space-y-1.5">
-              <li>• Hyronic Skyblock Season 2 Live!</li>
-              <li>• Eagle Hub Companion Mod supported</li>
-              <li>• Custom RAM & Java 21 optimization</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 2: MODPACKS -->
-      <section id="tab-mods" class="hidden space-y-4">
-        <h2 class="text-xl font-bold text-white">Included Client Mods & Profiles</h2>
-        <div class="grid grid-cols-2 gap-4">
-          <div class="glass p-4 rounded-xl border border-cyan-500/20">
-            <div class="flex justify-between items-center">
-              <h3 class="font-bold text-cyan-300">Eagle Hub Companion</h3>
-              <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Active</span>
-            </div>
-            <p class="text-xs text-slate-400 mt-1">Custom GUI ring menu, server perks verification, and quick warp shortcuts.</p>
-          </div>
-          <div class="glass p-4 rounded-xl border border-cyan-500/20">
-            <div class="flex justify-between items-center">
-              <h3 class="font-bold text-cyan-300">Sodium + Lithium FPS Boost</h3>
-              <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Active</span>
-            </div>
-            <p class="text-xs text-slate-400 mt-1">Maximizes frame rates and reduces chunk stutter on low-end and mid-range PCs.</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 3: SETTINGS -->
-      <section id="tab-settings" class="hidden space-y-5">
-        <h2 class="text-xl font-bold text-white">Java & Memory Settings</h2>
-        <div class="glass p-5 rounded-xl space-y-4 max-w-xl">
-          <div>
-            <div class="flex justify-between text-sm mb-2">
-              <span class="font-medium text-slate-300">Allocated RAM (Memory)</span>
-              <span id="ramLabel" class="font-bold text-cyan-400">4 GB</span>
-            </div>
-            <input id="ramSlider" type="range" min="2" max="16" step="1" value="4" class="w-full cursor-pointer">
-            <p class="text-[11px] text-slate-400 mt-1">Recommended: 4 GB for Vanilla/PvP, 6-8 GB for heavy modpacks.</p>
-          </div>
-
-          <div>
-            <label class="block text-sm font-medium text-slate-300 mb-1">Custom Java Path (Optional)</label>
-            <input id="javaPathInput" type="text" placeholder="Leave empty to use system default Java"
-              class="w-full px-3 py-2 rounded-lg bg-slate-950/90 border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-400">
-          </div>
-        </div>
-      </section>
-
-      <!-- Bottom Launch Dock -->
-      <footer class="glass p-4 rounded-2xl border border-cyan-500/25 flex items-center justify-between gap-6 mt-4">
-        <div class="flex-1">
-          <div class="flex justify-between text-xs mb-1.5">
-            <span id="statusText" class="font-medium text-slate-300">Ready to launch</span>
-            <span id="percentText" class="font-bold text-cyan-400">0%</span>
-          </div>
-          <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
-            <div id="progressBar" class="h-full bg-gradient-to-r from-cyan-500 to-blue-500 w-0 transition-all duration-300"></div>
-          </div>
-        </div>
-
-        <button id="playBtn" onclick="startLaunch()"
-          class="px-8 py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-extrabold text-sm tracking-wider uppercase cyan-glow transition transform active:scale-95">
-          ▶ PLAY NOW
-        </button>
-      </footer>
-
-    </main>
-  </div>
-
-  <script>
-    let authState = { type: 'offline', msAuth: null };
-
-    // Load saved settings
-    window.addEventListener('DOMContentLoaded', () => {
-      const savedUser = localStorage.getItem('eagle_user') || 'JevSim';
-      const savedRam = localStorage.getItem('eagle_ram') || '4';
-      document.getElementById('usernameInput').value = savedUser;
-      updateUserPreview(savedUser, 'Offline Account');
-
-      document.getElementById('ramSlider').value = savedRam;
-      document.getElementById('ramLabel').innerText = `${savedRam} GB`;
-
-      checkServerStatus();
+    ipcRenderer.on('launch-status', (_event, data = {}) => {
+      if (data.message) setStatus(data.message, data.percent);
     });
 
-    // Live username avatar update
-    document.getElementById('usernameInput').addEventListener('input', (e) => {
-      const name = e.target.value.trim() || 'Steve';
-      authState = { type: 'offline', msAuth: null };
-      localStorage.setItem('eagle_user', name);
-      updateUserPreview(name, 'Offline Account');
-    });
+    if (playBtn) {
+      playBtn.addEventListener('click', async () => {
+        const originalText = playBtn.textContent;
+        playBtn.disabled = true;
+        playBtn.textContent = 'LAUNCHING...';
+        setStatus('Preparing setup...', 0);
 
-    // RAM Slider update
-    document.getElementById('ramSlider').addEventListener('input', (e) => {
-      document.getElementById('ramLabel').innerText = `${e.target.value} GB`;
-      localStorage.setItem('eagle_ram', e.target.value);
-    });
+        const rawVersion = versionSelect ? versionSelect.value : '1.21.1';
+        const versionMatch = rawVersion.match(/(\d+\.\d+(?:\.\d+)?)/);
+        const version = versionMatch ? versionMatch[1] : '1.21.1';
 
-    function updateUserPreview(name, badge) {
-      document.getElementById('displayUsername').innerText = name;
-      document.getElementById('accountBadge').innerText = badge;
-      document.getElementById('playerAvatar').src = `https://mc-heads.net/avatar/${encodeURIComponent(name)}/64`;
-    }
+        const payload = {
+          username: usernameInput && usernameInput.value.trim() ? usernameInput.value.trim() : 'JevSim',
+          version,
+          versionType: 'release',
+          ramMax: '4G',
+          ramMin: '2G',
+          serverHost: directJoinCheckbox && directJoinCheckbox.checked ? 'play.eaglenetwork.net' : null,
+          serverPort: 25565,
+        };
 
-    function switchTab(tab) {
-      ['home', 'mods', 'settings'].forEach(t => {
-        document.getElementById(`tab-${t}`).classList.add('hidden');
-        const btn = document.getElementById(`nav-${t}`);
-        btn.classList.remove('bg-cyan-500/15', 'text-cyan-300', 'border', 'border-cyan-500/30');
-        btn.classList.add('text-slate-400');
-      });
-      document.getElementById(`tab-${tab}`).classList.remove('hidden');
-      const activeBtn = document.getElementById(`nav-${tab}`);
-      activeBtn.classList.add('bg-cyan-500/15', 'text-cyan-300', 'border', 'border-cyan-500/30');
-      activeBtn.classList.remove('text-slate-400');
-    }
-
-    async function loginWithMicrosoft() {
-      document.getElementById('statusText').innerText = "Opening Microsoft Login...";
-      const res = await window.eagleAPI.loginMicrosoft();
-      if (res.success) {
-        authState = { type: 'microsoft', msAuth: res.auth };
-        document.getElementById('usernameInput').value = res.username;
-        updateUserPreview(res.username, 'Microsoft Verified ✓');
-        document.getElementById('statusText').innerText = `Logged in as ${res.username}`;
-      } else {
-        document.getElementById('statusText').innerText = `Login Error: ${res.error}`;
-      }
-    }
-
-    async function startLaunch() {
-      const playBtn = document.getElementById('playBtn');
-      playBtn.disabled = true;
-      playBtn.innerText = "LAUNCHING...";
-      playBtn.classList.add('opacity-60', 'cursor-not-allowed');
-
-      const options = {
-        username: document.getElementById('usernameInput').value.trim() || 'JevSim',
-        authType: authState.type,
-        msAuth: authState.msAuth,
-        version: document.getElementById('versionSelect').value,
-        ramGB: parseInt(document.getElementById('ramSlider').value),
-        autoJoin: document.getElementById('autoJoinCheck').checked,
-        javaPath: document.getElementById('javaPathInput').value
-      };
-
-      const result = await window.eagleAPI.launchGame(options);
-      if (!result.success) {
-        document.getElementById('statusText').innerText = `Error: ${result.error}`;
-        resetPlayButton();
-      }
-    }
-
-    function resetPlayButton() {
-      const playBtn = document.getElementById('playBtn');
-      playBtn.disabled = false;
-      playBtn.innerText = "▶ PLAY NOW";
-      playBtn.classList.remove('opacity-60', 'cursor-not-allowed');
-    }
-
-    // Progress Listeners
-    window.eagleAPI.onProgress((data) => {
-      document.getElementById('statusText').innerText = data.status;
-      document.getElementById('percentText').innerText = `${data.percent}%`;
-      document.getElementById('progressBar').style.width = `${data.percent}%`;
-    });
-
-    window.eagleAPI.onGameStarted(() => {
-      document.getElementById('statusText').innerText = "Minecraft is Running!";
-      document.getElementById('playBtn').innerText = "RUNNING";
-    });
-
-    window.eagleAPI.onGameClosed(() => {
-      document.getElementById('statusText').innerText = "Ready to launch";
-      document.getElementById('progressBar').style.width = "0%";
-      document.getElementById('percentText').innerText = "0%";
-      resetPlayButton();
-    });
-
-    // Live Server Status Ping
-    async function checkServerStatus() {
-      try {
-        const res = await fetch('https://api.mcsrvstat.us/3/play.eaglehost.xyz');
-        const data = await res.json();
-        const statusEl = document.getElementById('serverStatusText');
-        if (data.online) {
-          statusEl.innerText = `Online • ${data.players.online}/${data.players.max}`;
-        } else {
-          statusEl.innerText = "Server Offline";
-          statusEl.classList.replace('text-emerald-400', 'text-amber-400');
+        try {
+          const res = await ipcRenderer.invoke('launch-minecraft', payload);
+          if (!res || !res.ok) {
+            setStatus(`Error: ${(res && res.error) || 'Launch failed'}`, 0);
+          } else {
+            setStatus('Minecraft launched!', 100);
+          }
+        } catch (err) {
+          setStatus(`Error: ${err.message || String(err)}`, 0);
+        } finally {
+          playBtn.disabled = false;
+          playBtn.textContent = originalText || 'PLAY NOW';
         }
-      } catch {
-        document.getElementById('serverStatusText').innerText = "Online";
-      }
+      });
     }
-  </script>
-</body>
-            </html>
-            
+  });
+                                  </script>
+                                  
