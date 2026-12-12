@@ -19,6 +19,7 @@
   },
   "build": {
     "appId": "com.eaglenetwork.launcher",
+    "publish": "never"
     "productName": "Eagle Launcher",
     "directories": {
       "output": "dist"
