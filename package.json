@@ -10,7 +10,7 @@
   "dependencies": {
     "axios": "^1.7.9",
     "discord-rpc": "^4.0.1",
-    "minecraft-launcher-core": "^3.19.1",
+    "minecraft-launcher-core": "*",
     "msmc": "^3.4.3"
   },
   "devDependencies": {
