@@ -19,7 +19,6 @@
   },
   "build": {
     "appId": "com.eaglenetwork.launcher",
-    "publish": "null",
     "productName": "Eagle Launcher",
     "directories": {
       "output": "dist"
@@ -32,11 +31,11 @@
             "x64"
           ]
         }
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      ],
+      "nsis": {
+        "oneClick": false,
+        "allowToChangeInstallationDirectory": true
+      }
     }
   }
 }
